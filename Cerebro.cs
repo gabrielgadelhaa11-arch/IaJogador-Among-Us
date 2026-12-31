@@ -20,6 +20,7 @@ static class Cerebro
     static Vector2 destino, ultimaPos;
     static bool nasceu, emReuniao, votou;
     static PlayerTask task;
+    static string ultimoMotivo = "";
     // Reuniao so conta quando o jogo chama StartMeeting
     static bool chamouReuniao, viuTela, jaTeveReuniao, impostora;
     static float chamadaEm;
@@ -72,6 +73,17 @@ static class Cerebro
     {
         var eu = PlayerControl.LocalPlayer;
         var client = AmongUsClient.Instance;
+        // Anota no log por que ligou ou desligou
+        string motivo = !Plugin.Ligada.Value ? "desligada no config"
+            : eu == null || eu.Data == null || client == null ? "sem jogador"
+            : !client.IsGameStarted ? "partida nao comecou"
+            : client.IsGamePublic ? "sala publica"
+            : ShipStatus.Instance == null ? "sem mapa" : "ligada";
+        if (motivo != ultimoMotivo)
+        {
+            ultimoMotivo = motivo;
+            Plugin.Registro.LogInfo("IA: " + motivo);
+        }
         // So funciona em sala privada
         string motivo = null;
         if (!Plugin.Ligada.Value) motivo = "desligada no config";
