@@ -5,22 +5,40 @@ namespace IaJogadora;
 [HarmonyPatch(typeof(PlayerPhysics), nameof(PlayerPhysics.FixedUpdate))]
 static class AndarPatch
 {
-    static void Postfix(PlayerPhysics __instance)
+    static bool avisou;
+
+    // return false = o joystick nao roda enquanto a IA controla
+    static bool Prefix(PlayerPhysics __instance)
     {
-        if (!Cerebro.Ativa || !__instance.AmOwner) return;
+        if (!avisou) { avisou = true; Cerebro.Log.LogInfo("Gancho de andar rodando"); }
+        if (!Cerebro.Ativa || !__instance.AmOwner) return true;
         var eu = PlayerControl.LocalPlayer;
-        if (eu == null || eu.inVent || !eu.moveable) return;
+        if (eu == null || eu.inVent || !eu.moveable) return true;
         __instance.SetNormalizedVelocity(Cerebro.Direcao);
+        return false;
     }
 }
 
 [HarmonyPatch(typeof(HudManager), nameof(HudManager.Update))]
 static class HudPatch
 {
+    static bool avisou;
+    static string ultimoErro;
+
     static void Postfix(HudManager __instance)
     {
-        Cerebro.Atualizar();
-        Painel.Atualizar(__instance);
+        if (!avisou) { avisou = true; Cerebro.Log.LogInfo("Gancho da tela rodando"); }
+        try
+        {
+            Cerebro.Atualizar();
+            Painel.Atualizar(__instance);
+        }
+        catch (System.Exception e)
+        {
+            if (e.Message == ultimoErro) return;
+            ultimoErro = e.Message;
+            Cerebro.Log.LogError(e.ToString());
+        }
     }
 }
 
@@ -28,4 +46,10 @@ static class HudPatch
 static class ChatPatch
 {
     static void Postfix(PlayerControl __0, string __1) => Cerebro.LerChat(__0, __1);
+}
+
+[HarmonyPatch(typeof(PlayerControl), nameof(PlayerControl.StartMeeting))]
+static class ReuniaoPatch
+{
+    static void Postfix() => Cerebro.ComecouReuniao();
 }
