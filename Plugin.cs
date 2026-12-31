@@ -9,9 +9,11 @@ namespace IaJogadora;
 public class Plugin : BasePlugin
 {
     public static ConfigEntry<bool> Ligada, Dutar, Botao, Matar;
+    public static BepInEx.Logging.ManualLogSource Registro;
 
     public override void Load()
     {
+        Registro = Log;
         Ligada = Config.Bind("IA", "Ligada", true, "Liga a IA");
         Dutar = Config.Bind("IA", "Dutar", true, "Duta mesmo sem ser engenheiro");
         Botao = Config.Bind("IA", "Botao", true, "Aperta o botao de qualquer lugar");
