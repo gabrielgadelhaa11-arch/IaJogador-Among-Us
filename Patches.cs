@@ -25,7 +25,8 @@ static class HudPatch
     static bool avisou;
     static string ultimoErro;
 
-    static void Postfix(HudManager __instance)
+    // Prefix: roda mesmo se o Update do jogo der erro
+    static void Prefix(HudManager __instance)
     {
         if (!avisou) { avisou = true; Cerebro.Log.LogInfo("Gancho da tela rodando"); }
         try
