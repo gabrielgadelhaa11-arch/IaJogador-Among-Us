@@ -7,10 +7,15 @@ namespace IaJogadora;
 static class Caminho
 {
     const float Passo = 0.35f, Raio = 0.22f;
-    const int Limite = 9000;
+    const int Limite = 7000, PorQuadro = 150; // calcula aos poucos pra nao travar
 
     static readonly Dictionary<Vector2Int, bool> livre = new();
     static readonly List<Vector2> rota = new();
+    static readonly Dictionary<Vector2Int, Vector2Int> veio = new();
+    static readonly Dictionary<Vector2Int, float> g = new();
+    static readonly HashSet<Vector2Int> fechados = new();
+    static PriorityQueue<Vector2Int, float> fila;
+    static Vector2Int inicio, fim, melhor;
     static Vector2 alvoAtual;
     static float proximoCalculo;
     static int indice;
@@ -24,13 +29,21 @@ static class Caminho
     public static void Limpar()
     {
         rota.Clear();
+        fila = null;
         proximoCalculo = 0;
     }
 
-    // Chamar quando comeca outra partida ou quando ela trava (porta fechada)
+    // Outra partida
     public static void Esquecer()
     {
         livre.Clear();
+        Limpar();
+    }
+
+    // Travou: marca o ponto como parede e procura outro caminho
+    public static void Bloquear(Vector2 ponto)
+    {
+        livre[Celula(ponto)] = false;
         Limpar();
     }
 
@@ -41,22 +54,26 @@ static class Caminho
     {
         if (livre.TryGetValue(c, out var ok)) return ok;
         ok = true;
-        foreach (var col in Physics2D.OverlapCircleAll(Mundo(c), Raio, Constants.ShipAndObjectsMask))
-            if (col != null && !col.isTrigger) { ok = false; break; }
+        // Tudo que bloqueia o jogador no jogo (paredes, mesas, caixas...)
+        int mascara = Physics2D.GetLayerCollisionMask(PlayerControl.LocalPlayer.gameObject.layer)
+                      | Constants.ShipAndObjectsMask;
+        foreach (var col in Physics2D.OverlapCircleAll(Mundo(c), Raio, mascara))
+            if (col != null && !col.isTrigger && col.GetComponentInParent<PlayerControl>() == null
+                && col.GetComponentInParent<DeadBody>() == null) { ok = false; break; }
         livre[c] = ok;
         return ok;
     }
 
     public static Vector2 Direcao(Vector2 pos, Vector2 destino)
     {
-        // Recalcula se o destino mudou, sem passar de 1 vez a cada 0,7 s
         bool mudou = rota.Count == 0 || Vector2.Distance(destino, alvoAtual) > 1f;
-        if (mudou && Time.time > proximoCalculo)
+        if (fila == null && mudou && Time.time > proximoCalculo)
         {
-            proximoCalculo = Time.time + 0.7f;
+            proximoCalculo = Time.time + 1f;
             alvoAtual = destino;
-            Calcular(pos, destino);
+            Comecar(pos, destino);
         }
+        if (fila != null) Continuar();
         while (indice < rota.Count && Vector2.Distance(pos, rota[indice]) < 0.25f) indice++;
         Vector2 ponto = indice < rota.Count ? rota[indice] : destino;
         return (ponto - pos).normalized;
@@ -64,26 +81,29 @@ static class Caminho
 
     static float Custo(Vector2Int a, Vector2Int b) => Vector2Int.Distance(a, b);
 
-    static void Calcular(Vector2 de, Vector2 para)
+    static void Comecar(Vector2 de, Vector2 para)
     {
-        rota.Clear();
-        indice = 0;
-        var inicio = Celula(de);
-        var fim = Celula(para);
-        var fila = new PriorityQueue<Vector2Int, float>();
-        var veio = new Dictionary<Vector2Int, Vector2Int>();
-        var g = new Dictionary<Vector2Int, float> { [inicio] = 0 };
-        var fechados = new HashSet<Vector2Int>();
-        var melhor = inicio;
+        inicio = Celula(de);
+        fim = Celula(para);
+        melhor = inicio;
+        veio.Clear();
+        fechados.Clear();
+        g.Clear();
+        g[inicio] = 0;
+        fila = new PriorityQueue<Vector2Int, float>();
         fila.Enqueue(inicio, Custo(inicio, fim));
+    }
 
-        while (fila.Count > 0 && fechados.Count < Limite)
+    static void Continuar()
+    {
+        int passos = 0;
+        while (fila.Count > 0 && fechados.Count < Limite && melhor != fim)
         {
+            if (passos++ >= PorQuadro) return; // continua no proximo quadro
             var atual = fila.Dequeue();
             if (!fechados.Add(atual)) continue;
             // Se o destino esta dentro de um objeto, vai no ponto mais perto
             if (Custo(atual, fim) < Custo(melhor, fim)) melhor = atual;
-            if (atual == fim) break;
 
             foreach (var d in Vizinhos)
             {
@@ -100,7 +120,10 @@ static class Caminho
             }
         }
 
+        rota.Clear();
+        indice = 0;
         for (var c = melhor; c != inicio; c = veio[c]) rota.Add(Mundo(c));
         rota.Reverse();
+        fila = null;
     }
 }
