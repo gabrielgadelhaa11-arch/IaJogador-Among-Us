@@ -16,9 +16,21 @@ static class Pensamento
         "esse botao parece gostoso", "sera que o chao e lava?", "plano perfeito... qual era?"
     };
 
+    static readonly string[] NomesCores = { "vermelho", "azul", "verde", "rosa", "laranja", "amarelo", "preto",
+        "branco", "roxo", "marrom", "ciano", "lima", "vinho", "rose", "banana", "cinza", "bege", "coral" };
+
+    static string NomeCor(int cor) => cor >= 0 && cor < NomesCores.Length ? NomesCores[cor] : "estranho";
+
     static string Frase()
     {
         string rival = Cerebro.Rival == 255 ? "alguem" : Cerebro.Nome(Cerebro.Rival);
+        // Ameacas personalizadas quando a rixa ta viva
+        var info = Cerebro.Rival == 255 ? null : GameData.Instance.GetPlayerById(Cerebro.Rival);
+        if (info != null && !info.IsDead && (Cerebro.Humor().StartsWith("CIANOFOBIA") || Random.value < 0.5f))
+            return Random.value < 0.5f
+                ? "Chegou sua hora " + info.PlayerName
+                : "Vou te matar " + NomeCor(info.DefaultOutfit.ColorId);
+
         string[] lista = Cerebro.Humor().Split(" (")[0] switch
         {
             "CIANOFOBIA" => new[] { "Vou Te Matar " + rival, "CIANO.", "ciano nao. CIANO NAO", "sumam com o ciano", rival + "... seu ciano" },
