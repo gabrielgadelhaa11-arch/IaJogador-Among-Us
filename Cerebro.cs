@@ -43,11 +43,12 @@ static class Cerebro
     {
         nasceu = true;
         coragem = R(0, 1); maldade = R(0, 1); hiperativa = R(0, 1);
-        Raiva = R(0, 40); Medo = R(0, 40); Tedio = R(0, 60); Caos = R(10, 90);
+        Raiva = R(0, 40); Medo = R(0, 40); Tedio = R(0, 25); Caos = R(10, 90);
         Rancor.Clear(); Rival = 255; Resumo = "nada ainda";
         fimVontade = 0; sairDuto = 0; proxBotao = 0; task = null;
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
         corposVistos.Clear();
+        Caminho.Esquecer();
     }
 
     public static string Nome(byte id)
@@ -104,7 +105,7 @@ static class Cerebro
         float dt = Time.deltaTime;
         Raiva = Mathf.Clamp(Raiva - dt * 0.5f, 0, 100);
         Medo = Mathf.Clamp(Medo - dt, 0, 100);
-        Tedio = Mathf.Clamp(Tedio + dt * 2f, 0, 100);
+        Tedio = Mathf.Clamp(Tedio + dt * 0.3f, 0, 60);
         Caos = Mathf.Clamp(Caos + R(-30f, 30f) * dt, 0, 100);
 
         if (eu.inVent) { Duto(eu); return; }
@@ -133,6 +134,8 @@ static class Cerebro
     {
         fimVontade = Time.time + R(3, 14) * (1.3f - hiperativa);
         task = null;
+        Caminho.Limpar();
+        Tedio = Mathf.Max(0, Tedio - 8);
         alvo = Sortear(eu);
         if (Rival != 255 && Vivo(Rival) != null && R(0, 100) < Raiva) alvo = Rival;
 
@@ -170,12 +173,12 @@ static class Cerebro
         destino = task.Locations[0];
         proxTask = 0;
         Vontade = impostora ? "fingindo task" : "indo fazer task";
-        fimVontade = Time.time + 20;
+        fimVontade = Time.time + 35;
     }
 
     static void Agir(PlayerControl eu)
     {
-        Vector2 pos = eu.transform.position;
+        Vector2 pos = eu.GetTruePosition();
         var p = Vivo(alvo);
         if ((Vontade.StartsWith("seguindo") || Vontade.StartsWith("cacando")) && p != null) destino = p.transform.position;
         if (Vontade.StartsWith("fugindo") && p != null) destino = pos + (pos - (Vector2)p.transform.position);
@@ -183,24 +186,26 @@ static class Cerebro
         Vector2 falta = destino - pos;
         bool parada = Vontade.StartsWith("encarando") || falta.magnitude < 0.6f;
 
-        // Presa na parede: vira pra outro lado
+        // Travou (porta fechada, quina): recalcula o caminho
         if (Time.time > checarParede)
         {
-            checarParede = Time.time + 1f;
+            checarParede = Time.time + 1.5f;
             if (!parada && Vector2.Distance(pos, ultimaPos) < 0.3f)
             {
-                destino = pos + Random.insideUnitCircle.normalized * 4f;
-                if (task == null) Vontade = "desviando da parede";
+                Caminho.Esquecer();
+                if (task == null) destino = pos + Random.insideUnitCircle.normalized * 4f;
             }
-            else if (task != null && Vector2.Distance(pos, destino) > 0.6f) destino = task.Locations[0];
             ultimaPos = pos;
         }
-        Direcao = parada ? Vector2.zero : falta.normalized;
+        // Fantasma atravessa tudo, entao vai reto
+        Direcao = parada ? Vector2.zero
+            : eu.Data.IsDead ? falta.normalized
+            : Caminho.Direcao(pos, destino);
 
-        if (task != null && Vector2.Distance(pos, task.Locations[0]) < 0.8f)
+        if (task != null && Vector2.Distance(pos, task.Locations[0]) < 1.1f)
         {
             Direcao = Vector2.zero;
-            if (proxTask == 0) proxTask = Time.time + R(2, 6);
+            if (proxTask == 0) { proxTask = Time.time + R(2, 6); fimVontade = proxTask + 2; }
             else if (Time.time > proxTask)
             {
                 if (!impostora) eu.RpcCompleteTask(task.Id);
