@@ -115,7 +115,7 @@ static class Cerebro
     }
 
     public static string Humor() =>
-        (ciano ? "CIANOFOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (inocente)");
+        (ciano ? "CIANOFOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (justiceira)");
 
     public static void Atualizar()
     {
@@ -159,6 +159,8 @@ static class Cerebro
             corposVistos.Clear();
             fimVontade = 0;
             NovaEmocao();
+            proxMatarInocente = Time.time + Recarga();
+            if (Rival == 255 && Random.value < 0.5f) Rival = Sortear(eu);
             Memoria.Limpar();
         }
         emReuniao = false;
@@ -291,6 +293,7 @@ static class Cerebro
         // Atravessar parede e raro
         if (acao == Acao.Atravessar) acao = Acao.Passear;
         if (!eu.Data.IsDead && Random.value < 0.005f) acao = Acao.Atravessar;
+        if (KillPronto(eu) && Random.value < 0.7f) { acao = Acao.Stalkear; alvo = Rival; nome = Nome(alvo); }
         string nome = Nome(alvo);
         destino = pos + Random.insideUnitCircle * 6f;
         switch (acao)
@@ -426,17 +429,29 @@ static class Cerebro
         if (!eu.Data.IsDead) Atacar(eu, pos);
     }
 
+    static bool KillPronto(PlayerControl eu) =>
+        !impostora && !eu.Data.IsDead && Plugin.MatarInocente.Value && AmongUsClient.Instance.AmHost
+        && Rival != 255 && Vivo(Rival) != null && Time.time >= proxMatarInocente;
+
+    // Linha do painel: so ela "tem" esse botao
+    public static string EstadoKill()
+    {
+        var eu = PlayerControl.LocalPlayer;
+        if (impostora || eu == null || eu.Data == null || eu.Data.IsDead) return "";
+        if (!Plugin.MatarInocente.Value || !AmongUsClient.Instance.AmHost) return "Kill: desligado\n";
+        if (Time.time < proxMatarInocente) return "Kill: " + Mathf.CeilToInt(proxMatarInocente - Time.time) + "s\n";
+        return Rival == 255 ? "Kill: sem rixa\n" : "Kill: PRONTO\n";
+    }
+
     static void MatarSemSerImpostor(PlayerControl eu, Vector2 pos)
     {
         if (impostora || !Plugin.MatarInocente.Value || !AmongUsClient.Instance.AmHost
             || Time.time < proxMatarInocente) return;
-        // So mata a rixa
+        // Justiceira: ganha com os inocentes, mas tem kill proprio (so na rixa)
         if (Rival == 255) return;
         var p = Vivo(Rival);
-        if (p == null || p.inVent || Vector2.Distance(pos, p.GetTruePosition()) > 1.2f) return;
-        proxMatarInocente = Time.time + 2; // uma chance a cada 2 s perto
-        if (Random.value > (ciano ? 0.85f : 0.3f)) return;
-        proxMatarInocente = Time.time + (ciano ? 30 : 60);
+        if (p == null || p.inVent || Vector2.Distance(pos, p.GetTruePosition()) > 1.8f) return;
+        proxMatarInocente = Time.time + (ciano ? Recarga() * 0.6f : Recarga());
         Vontade = "Vou Te Matar " + p.Data.PlayerName;
         eu.RpcMurderPlayer(p, true);
         meusMortos.Add(p.PlayerId);
