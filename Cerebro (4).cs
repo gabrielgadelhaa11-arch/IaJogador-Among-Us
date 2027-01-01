@@ -52,6 +52,7 @@ static class Cerebro
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
         corposVistos.Clear();
         barulhentos.Clear();
+        meusMortos.Clear();
         Memoria.Limpar();
         Caminho.Esquecer();
         Sabotagem.Nova();
@@ -182,6 +183,7 @@ static class Cerebro
         bool dentroDaParede = !eu.Data.IsDead && eu.Collider != null && !eu.Collider.enabled
                               && !Caminho.PontoLivre(eu.GetTruePosition());
         if (dentroDaParede) { acao = Acao.Atravessar; fimVontade = Mathf.Max(fimVontade, Time.time + 0.5f); }
+        if (!jaTeveReuniao) Rival = 255; // rixa so depois da primeira reuniao
         ConferirCiano();
         Memoria.Anotar(eu);
         if (Time.time > fimVontade) Escolher(eu);
@@ -437,6 +439,7 @@ static class Cerebro
         proxMatarInocente = Time.time + (ciano ? 30 : 60);
         Vontade = "Vou Te Matar " + p.Data.PlayerName;
         eu.RpcMurderPlayer(p, true);
+        meusMortos.Add(p.PlayerId);
         acao = Acao.Passear;
         task = null;
         destino = pos + Random.insideUnitCircle.normalized * 10f;
@@ -445,6 +448,7 @@ static class Cerebro
 
     static readonly HashSet<byte> barulhentos = new();
     static byte corpoAlvo;
+    static readonly HashSet<byte> meusMortos = new();
 
     static void Fugir(Vector2 pos)
     {
@@ -467,6 +471,7 @@ static class Cerebro
         if (corpos != null) foreach (var corpo in corpos)
         {
             byte id = corpo.ParentId;
+            if (meusMortos.Contains(id)) continue; // nunca reporta quem ela matou
             Vector2 onde = corpo.TruePosition;
             float distancia = Vector2.Distance(pos, onde);
             bool barulho = barulhentos.Contains(id);
@@ -479,7 +484,7 @@ static class Cerebro
                 acao = Acao.Passear;
                 if (!impostora || R(0, 1) < 0.15f)
                 {
-                    Vontade = impostora ? "vou me auto reportar" : "ACHEI UM CORPO";
+                    Vontade = "ACHEI UM CORPO";
                     eu.CmdReportDeadBody(GameData.Instance.GetPlayerById(id));
                     return;
                 }
@@ -509,6 +514,7 @@ static class Cerebro
                 Vontade = "PEGUEI " + p.Data.PlayerName;
                 proxMatar = Time.time + Recarga();
                 eu.CmdCheckMurder(p);
+                meusMortos.Add(p.PlayerId);
                 // foge depois de matar
                 acao = Acao.Passear;
                 task = null; fimVontade = Time.time + 5;
