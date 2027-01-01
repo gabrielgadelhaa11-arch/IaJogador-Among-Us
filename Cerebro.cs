@@ -84,6 +84,8 @@ static class Cerebro
     {
         var eu = PlayerControl.LocalPlayer;
         var client = AmongUsClient.Instance;
+        if (eu != null && eu.Data != null && !eu.Data.IsDead && eu.Collider != null
+            && (!Ativa || chamouReuniao)) eu.Collider.enabled = true;
         // So funciona em sala privada
         string motivo = null;
         if (!Plugin.Ligada.Value) motivo = "desligada no config";
@@ -129,8 +131,17 @@ static class Cerebro
         }
         if (sabotagem == null && impostora && !eu.Data.IsDead) Sabotagem.Causar();
 
+        // Nao devolve a parede enquanto ela estiver dentro de uma
+        bool dentroDaParede = !eu.Data.IsDead && eu.Collider != null && !eu.Collider.enabled
+                              && !Caminho.PontoLivre(eu.GetTruePosition());
+        if (dentroDaParede) { acao = Acao.Atravessar; fimVontade = Mathf.Max(fimVontade, Time.time + 0.5f); }
         if (Time.time > fimVontade) Escolher(eu);
         Agir(eu);
+        if (!eu.Data.IsDead && eu.Collider != null)
+        {
+            if (acao == Acao.Atravessar) eu.Collider.enabled = false;
+            else if (Caminho.PontoLivre(eu.GetTruePosition())) eu.Collider.enabled = true;
+        }
     }
 
     static PlayerControl Vivo(byte id)
@@ -152,7 +163,7 @@ static class Cerebro
     {
         Passear, Seguir, Fugir, Encarar, Task, Rodear, Dancar, Tremer, Circulos, IrNoBotao,
         Imitar, Vigiar, VisitarDuto, Stalkear, Espiar, Patrulhar, Enturmar, Isolar, Bloquear,
-        Visitar, Cacar
+        Visitar, Atravessar, Cacar
     }
     static Acao acao;
     static Vector2 pontoA, pontoB;
@@ -203,9 +214,10 @@ static class Cerebro
             eu.CmdReportDeadBody(null);
             return;
         }
-        if (Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 18 : 5)) { Entrar(eu); return; }
+        if (Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 35 : 22)) { Entrar(eu); return; }
 
         acao = Sorteio();
+        if (!eu.Data.IsDead && Random.value < 0.12f) acao = Acao.Atravessar;
         string nome = Nome(alvo);
         destino = pos + Random.insideUnitCircle * 6f;
         switch (acao)
@@ -230,6 +242,12 @@ static class Cerebro
             case Acao.Isolar: Vontade = "querendo ficar sozinha"; destino = DutoAleatorio(); break;
             case Acao.Bloquear: Vontade = "fechando o caminho de " + nome; break;
             case Acao.Visitar: Vontade = "indo falar oi pra " + nome; break;
+            case Acao.Atravessar:
+                Vontade = "parede? que parede?";
+                var quem = Vivo(alvo);
+                destino = quem != null ? quem.GetTruePosition() : DutoAleatorio();
+                fimVontade = Time.time + 6;
+                break;
             default: Vontade = "passeando"; destino = pos + Random.insideUnitCircle * 10f; break;
         }
     }
@@ -261,6 +279,7 @@ static class Cerebro
 
         switch (acao)
         {
+            case Acao.Atravessar: direto = true; break;
             case Acao.Seguir: destino = outro; perto = 0.9f; break;
             case Acao.Cacar: destino = outro; break;
             case Acao.Stalkear: destino = outro; perto = 0.4f; break;

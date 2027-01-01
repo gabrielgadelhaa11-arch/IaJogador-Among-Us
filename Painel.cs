@@ -9,7 +9,7 @@ static class Painel
 
     public static void Atualizar(HudManager hud)
     {
-        if (!Cerebro.Ativa) { if (texto != null) texto.gameObject.SetActive(false); return; }
+        if (PlayerControl.LocalPlayer == null) { if (texto != null) texto.gameObject.SetActive(false); return; }
         if (texto == null)
         {
             if (hud.KillButton == null || hud.KillButton.cooldownTimerText == null) return;
@@ -18,7 +18,7 @@ static class Painel
             texto.alignment = TextAlignmentOptions.TopLeft;
             texto.enableAutoSizing = false;
             texto.enableWordWrapping = false;
-            texto.fontSize = 1.5f;
+            texto.fontSize = 2.1f;
             texto.color = Color.white;
             texto.rectTransform.pivot = new Vector2(0, 1);
             texto.rectTransform.sizeDelta = new Vector2(4, 2);
@@ -27,6 +27,7 @@ static class Painel
         var cam = Camera.main;
         float x = -cam.orthographicSize * cam.aspect + 0.3f;
         texto.transform.localPosition = new Vector3(x, 1.3f, -20);
+        if (!Cerebro.Ativa) { texto.text = "IA parada: " + Cerebro.Motivo; return; }
         texto.text = $"<b>IA: {Cerebro.Humor()}</b>\n{Cerebro.Vontade}\n" +
                      $"Raiva {Barra(Cerebro.Raiva)}\nMedo {Barra(Cerebro.Medo)}\n" +
                      $"Tédio {Barra(Cerebro.Tedio)}\nCaos {Barra(Cerebro.Caos)}\n" +

@@ -11,7 +11,7 @@ static class Pensamento
 
     static readonly string[] Geral =
     {
-        "sera que pato vota?", "e se eu for uma geladeira", "queria um pastel", "o duto me chamou",
+        "sera que pato vota?", "dutos... dutos...", "o duto e minha casa", "so mais um dutinho", "e se eu for uma geladeira", "queria um pastel", "o duto me chamou",
         "sou o protagonista", "esqueci o que eu ia fazer", "imagina um gato de capacete",
         "esse botao parece gostoso", "sera que o chao e lava?", "plano perfeito... qual era?"
     };
@@ -51,16 +51,16 @@ static class Pensamento
             bolha.alignment = TextAlignmentOptions.Bottom;
             bolha.enableWordWrapping = false;
             bolha.enableAutoSizing = false;
-            bolha.fontSize = 1.4f;
+            bolha.fontSize = 2.8f;
             bolha.color = Color.white;
             bolha.rectTransform.pivot = new Vector2(0.5f, 0);
         }
-        bolha.transform.localPosition = new Vector3(0, 1.3f, -1);
+        bolha.transform.localPosition = new Vector3(0, 1.4f, -5);
         if (Time.time > proxima)
         {
-            proxima = Time.time + Random.Range(6f, 10f);
-            some = Time.time + 4f;
-            bolha.text = "<mark=#00000088> " + Frase() + " </mark>\n<size=70%>o</size>\n<size=50%>o</size>";
+            proxima = Time.time + Random.Range(6f, 8f);
+            some = Time.time + 5.5f;
+            bolha.text = "<b><mark=#000000BB> " + Frase() + " </mark></b>\n<size=70%>o</size>\n<size=50%>o</size>";
         }
         bolha.gameObject.SetActive(Time.time < some);
     }

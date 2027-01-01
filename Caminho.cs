@@ -79,6 +79,8 @@ static class Caminho
         return (ponto - pos).normalized;
     }
 
+    public static bool PontoLivre(Vector2 ponto) => Livre(Celula(ponto));
+
     static float Custo(Vector2Int a, Vector2Int b) => Vector2Int.Distance(a, b);
 
     static void Comecar(Vector2 de, Vector2 para)
