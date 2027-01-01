@@ -51,6 +51,7 @@ static class Cerebro
         fimVontade = 0; sairDuto = 0; proxBotao = 0; task = null;
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
         corposVistos.Clear();
+        barulhentos.Clear();
         Caminho.Esquecer();
         Sabotagem.Nova();
         proxMatarInocente = Time.time + 30;
@@ -208,7 +209,7 @@ static class Cerebro
     {
         Passear, Seguir, Fugir, Encarar, Task, Rodear, Dancar, Tremer, Circulos, IrNoBotao,
         Imitar, Vigiar, VisitarDuto, Stalkear, Espiar, Patrulhar, Enturmar, Isolar, Bloquear,
-        Visitar, Atravessar, Cacar, ApertarBotao, IrDutar
+        Visitar, Atravessar, Cacar, ApertarBotao, IrDutar, IrCorpo
     }
     static Acao acao;
     static Vector2 pontoA, pontoB;
@@ -284,7 +285,7 @@ static class Cerebro
         acao = Sorteio();
         // Atravessar parede e raro
         if (acao == Acao.Atravessar) acao = Acao.Passear;
-        if (!eu.Data.IsDead && Random.value < 0.02f) acao = Acao.Atravessar;
+        if (!eu.Data.IsDead && Random.value < 0.005f) acao = Acao.Atravessar;
         string nome = Nome(alvo);
         destino = pos + Random.insideUnitCircle * 6f;
         switch (acao)
@@ -429,7 +430,7 @@ static class Cerebro
         var p = Vivo(Rival);
         if (p == null || p.inVent || Vector2.Distance(pos, p.GetTruePosition()) > 1.2f) return;
         proxMatarInocente = Time.time + 2; // uma chance a cada 2 s perto
-        if (Random.value > (ciano ? 0.7f : 0.15f)) return;
+        if (Random.value > (ciano ? 0.85f : 0.3f)) return;
         proxMatarInocente = Time.time + (ciano ? 30 : 60);
         Vontade = "Vou Te Matar " + p.Data.PlayerName;
         eu.RpcMurderPlayer(p, true);
@@ -439,26 +440,60 @@ static class Cerebro
         fimVontade = Time.time + 5;
     }
 
+    static readonly HashSet<byte> barulhentos = new();
+    static byte corpoAlvo;
+
+    static void Fugir(Vector2 pos)
+    {
+        Vontade = "nao vi nada...";
+        acao = Acao.Passear;
+        destino = pos + Random.insideUnitCircle.normalized * 8f;
+        task = null;
+        fimVontade = Time.time + 6;
+    }
+
     static void Atacar(PlayerControl eu, Vector2 pos)
     {
-        // Corpo perto: inocente quase sempre reporta, impostora quase sempre foge
+        // Barulhento: ela ouve de qualquer lugar. Os outros corpos, so se ver
+        foreach (var p in PlayerControl.AllPlayerControls)
+            if (p.Data != null && !p.Data.IsDead && p.Data.Role != null && p.Data.Role.Role == RoleTypes.Noisemaker)
+                barulhentos.Add(p.PlayerId);
+
         var corpos = Time.time > proxCorpo ? Object.FindObjectsOfType<DeadBody>() : null;
         if (corpos != null) proxCorpo = Time.time + 0.3f;
         if (corpos != null) foreach (var corpo in corpos)
         {
-            if (Vector2.Distance(pos, corpo.TruePosition) > (impostora ? 1.5f : 3f)) continue;
-            if (!corposVistos.Add(corpo.ParentId)) continue;
-            Medo = impostora ? 40 : 90;
-            if (R(0, 1) < (impostora ? 0.15f : 1.1f))
+            byte id = corpo.ParentId;
+            Vector2 onde = corpo.TruePosition;
+            float distancia = Vector2.Distance(pos, onde);
+            bool barulho = barulhentos.Contains(id);
+            bool ve = distancia < ShipStatus.Instance.CalculateLightRadius(eu.Data)
+                      && !PhysicsHelpers.AnythingBetween(pos, onde, Constants.ShadowMask, false);
+
+            // Chegou no corpo que estava indo ver
+            if (acao == Acao.IrCorpo && id == corpoAlvo && distancia < 1.5f)
             {
-                Vontade = impostora ? "vou me auto reportar" : "ACHEI UM CORPO";
-                eu.CmdReportDeadBody(GameData.Instance.GetPlayerById(corpo.ParentId));
-                return;
+                acao = Acao.Passear;
+                if (!impostora || R(0, 1) < 0.15f)
+                {
+                    Vontade = impostora ? "vou me auto reportar" : "ACHEI UM CORPO";
+                    eu.CmdReportDeadBody(GameData.Instance.GetPlayerById(id));
+                    return;
+                }
+                Fugir(pos);
+                continue;
             }
-            Vontade = "nao vi nada...";
-            acao = Acao.Passear;
-            destino = pos + Random.insideUnitCircle.normalized * 8f;
-            task = null; fimVontade = Time.time + 6;
+            if ((!barulho && !ve) || !corposVistos.Add(id)) continue;
+
+            Medo = impostora ? 40 : 90;
+            // Impostora so chega perto se for barulhento, senao finge que nao viu
+            if (impostora && !barulho) { Fugir(pos); continue; }
+            acao = Acao.IrCorpo;
+            corpoAlvo = id;
+            destino = onde;
+            task = null;
+            fimVontade = Time.time + 30;
+            Vontade = barulho ? "OUVI UM BARULHENTO" : "aquilo e um corpo??";
         }
         MatarSemSerImpostor(eu, pos);
         if (!Plugin.Matar.Value || eu.Data.Role == null || !eu.Data.Role.IsImpostor || eu.killTimer > 0 || Time.time < proxMatar) return;
@@ -466,7 +501,7 @@ static class Cerebro
         {
             if (p == eu || p.Data == null || p.Data.IsDead || p.inVent || p.Data.Role == null || p.Data.Role.IsImpostor) continue;
             if (Vector2.Distance(pos, p.transform.position) > 1.2f) continue;
-            if (R(0, 1) < 0.01f + maldade * 0.03f + (p.PlayerId == Rival ? 0.05f : 0))
+            if (R(0, 1) < 0.02f + maldade * 0.04f + (p.PlayerId == Rival ? 0.1f : 0))
             {
                 Vontade = "PEGUEI " + p.Data.PlayerName;
                 proxMatar = Time.time + Recarga();
@@ -577,7 +612,7 @@ static class Cerebro
     // Nomes das cores na ordem do jogo
     static readonly string[] Cores = { "vermelho", "azul", "verde", "rosa", "laranja", "amarelo", "preto",
         "branco", "roxo", "marrom", "ciano", "lima", "vinho", "rose", "banana", "cinza", "bege", "coral" };
-    static readonly string[] Acusa = { "sus", "foi", "matou", "vota", "impostor", "mentiu", "dutou", "kick", "burro", "noob" };
+    static readonly string[] Acusa = { "sus", "foi", "matou", "vota", "impostor", "mentiu", "dutou", "kick", "burro", "noob", "imp", "matando", "mata", "chato", "ruim" };
     // Palavras de paz: com meu nome ou cor, nao gera rancor
     static readonly string[] Paz = { "ino", "inocente", "salve", "gosto" };
 
@@ -614,7 +649,8 @@ static class Cerebro
         int cor = eu.Data.DefaultOutfit.ColorId;
         bool sobreMim = t.Contains(eu.Data.PlayerName.ToLowerInvariant())
                         || (cor >= 0 && cor < Cores.Length && t.Contains(Cores[cor]));
-        if (!sobreMim) return;
+        bool chavinho = t.Contains("chavinho");
+        if (!sobreMim && !chavinho) return;
 
         var palavras = t.Split(new[] { ' ', ',', '.', '!', '?' }, System.StringSplitOptions.RemoveEmptyEntries);
         bool acusou = false, amigavel = false, negou = false;
@@ -630,6 +666,8 @@ static class Cerebro
             else amigavel = true;
         }
         if (negou) acusou = true;
+        // Chamaram de "chavinho" sem ser coisa ruim: nao conta
+        if (!sobreMim && !acusou && !amigavel) return;
 
         if (amigavel && !negou)
         {
@@ -642,9 +680,9 @@ static class Cerebro
 
         byte id = quem.PlayerId;
         Rancor.TryGetValue(id, out var r);
-        Rancor[id] = r + (acusou ? 3 : 1);
+        Rancor[id] = r + (acusou ? 5 : 1);
         if (Rival == 255 || !Rancor.ContainsKey(Rival) || Rancor[id] > Rancor[Rival]) Rival = id;
-        Raiva = Mathf.Clamp(Raiva + (acusou ? 35 : 8), 0, 100);
+        Raiva = Mathf.Clamp(Raiva + (acusou ? 45 : 8), 0, 100);
         Resumo = quem.Data.PlayerName + (acusou ? " me acusou" : " falou de mim");
     }
 }
