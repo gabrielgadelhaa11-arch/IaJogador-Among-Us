@@ -293,7 +293,7 @@ static class Cerebro
         // Atravessar parede e raro
         if (acao == Acao.Atravessar) acao = Acao.Passear;
         if (!eu.Data.IsDead && Random.value < 0.005f) acao = Acao.Atravessar;
-        if (KillPronto(eu) && Random.value < 0.7f) { acao = Acao.Stalkear; alvo = Rival; nome = Nome(alvo); }
+        if (KillPronto(eu) && Random.value < 0.7f) { acao = Acao.Stalkear; alvo = Rival; }
         string nome = Nome(alvo);
         destino = pos + Random.insideUnitCircle * 6f;
         switch (acao)
