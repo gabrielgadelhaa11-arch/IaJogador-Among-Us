@@ -31,6 +31,7 @@ static class Cerebro
 
     public static void ComecouReuniao()
     {
+        Assombracao.Cancelar();
         chamouReuniao = true;
         viuTela = false;
         sus.Clear();
@@ -52,11 +53,15 @@ static class Cerebro
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
         corposVistos.Clear();
         barulhentos.Clear();
+        noDuto.Clear();
+        GritoAte = 0;
         meusMortos.Clear();
+        carimbado = 255;
         Memoria.Limpar();
         Caminho.Esquecer();
         Sabotagem.Nova();
-        proxMatarInocente = Time.time + 30;
+        Assombracao.Nova();
+        proxCarimbo = Time.time + 30;
     }
 
     public static string Nome(byte id)
@@ -81,7 +86,7 @@ static class Cerebro
     // Tempo de recarga configurado na sala
     static float Recarga() =>
         GameOptionsManager.Instance.CurrentGameOptions.GetFloat(FloatOptionNames.KillCooldown);
-    static float proxMatarInocente;
+    static float proxCarimbo;
 
     static bool EhCiano(PlayerControl p) => p != null && p.Data.DefaultOutfit.ColorId == 10;
 
@@ -115,7 +120,7 @@ static class Cerebro
     }
 
     public static string Humor() =>
-        (ciano ? "CIANOFOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (justiceira)");
+        (ciano ? "CIANOFOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (inocente)");
 
     public static void Atualizar()
     {
@@ -159,7 +164,8 @@ static class Cerebro
             corposVistos.Clear();
             fimVontade = 0;
             NovaEmocao();
-            proxMatarInocente = Time.time + Recarga();
+            proxCarimbo = Time.time + 20;
+            carimbado = 255;
             if (Rival == 255 && Random.value < 0.5f) Rival = Sortear(eu);
             Memoria.Limpar();
         }
@@ -186,8 +192,10 @@ static class Cerebro
                               && !Caminho.PontoLivre(eu.GetTruePosition());
         if (dentroDaParede) { acao = Acao.Atravessar; fimVontade = Mathf.Max(fimVontade, Time.time + 0.5f); }
         if (!jaTeveReuniao) Rival = 255; // rixa so depois da primeira reuniao
+        if (Assombracao.Atualizar(eu)) return;
         ConferirCiano();
         Memoria.Anotar(eu);
+        if (!eu.Data.IsDead) Observar(eu);
         if (Time.time > fimVontade) Escolher(eu);
         Agir(eu);
         if (!eu.Data.IsDead && eu.Collider != null)
@@ -293,7 +301,7 @@ static class Cerebro
         // Atravessar parede e raro
         if (acao == Acao.Atravessar) acao = Acao.Passear;
         if (!eu.Data.IsDead && Random.value < 0.005f) acao = Acao.Atravessar;
-        if (KillPronto(eu) && Random.value < 0.7f) { acao = Acao.Stalkear; alvo = Rival; }
+        if (CarimboPronto(eu) && Random.value < 0.7f) { acao = Acao.Stalkear; alvo = Rival; }
         string nome = Nome(alvo);
         destino = pos + Random.insideUnitCircle * 6f;
         switch (acao)
@@ -429,36 +437,64 @@ static class Cerebro
         if (!eu.Data.IsDead) Atacar(eu, pos);
     }
 
-    static bool KillPronto(PlayerControl eu) =>
-        !impostora && !eu.Data.IsDead && Plugin.MatarInocente.Value && AmongUsClient.Instance.AmHost
-        && Rival != 255 && Vivo(Rival) != null && Time.time >= proxMatarInocente;
+    static byte carimbado = 255;
 
-    // Linha do painel: so ela "tem" esse botao
-    public static string EstadoKill()
+    public static string Grito = "";
+    public static float GritoAte;
+    static readonly HashSet<byte> noDuto = new();
+
+    // Algo que ela ve: alguem entrando no duto
+    static void Observar(PlayerControl eu)
+    {
+        Vector2 pos = eu.GetTruePosition();
+        float visao = ShipStatus.Instance.CalculateLightRadius(eu.Data);
+        foreach (var p in PlayerControl.AllPlayerControls)
+        {
+            if (p == eu || p.Data == null || p.Data.IsDead) continue;
+            if (!p.inVent) { noDuto.Remove(p.PlayerId); continue; }
+            if (!noDuto.Add(p.PlayerId) || impostora) continue;
+            Vector2 onde = p.GetTruePosition();
+            if (Vector2.Distance(pos, onde) > visao
+                || PhysicsHelpers.AnythingBetween(pos, onde, Constants.ShadowMask, false)) continue;
+            if (jaTeveReuniao) Rival = p.PlayerId;
+            Raiva = Mathf.Clamp(Raiva + 40, 0, 100);
+            Resumo = "vi " + p.Data.PlayerName + " no duto";
+            Grito = "EU VI " + p.Data.PlayerName + " NO DUTO!";
+            GritoAte = Time.time + 5;
+            Vontade = Grito;
+            // Fica pulando de um lado pro outro, bem estranho
+            acao = Acao.Dancar;
+            pontoA = pos;
+            task = null;
+            fimVontade = Time.time + 4;
+        }
+    }
+
+    static bool CarimboPronto(PlayerControl eu) =>
+        !impostora && !eu.Data.IsDead && carimbado == 255 && Rival != 255 && Vivo(Rival) != null
+        && Time.time >= proxCarimbo;
+
+    public static string EstadoCarimbo()
     {
         var eu = PlayerControl.LocalPlayer;
         if (impostora || eu == null || eu.Data == null || eu.Data.IsDead) return "";
-        if (!Plugin.MatarInocente.Value || !AmongUsClient.Instance.AmHost) return "Kill: desligado\n";
-        if (Time.time < proxMatarInocente) return "Kill: " + Mathf.CeilToInt(proxMatarInocente - Time.time) + "s\n";
-        return Rival == 255 ? "Kill: sem rixa\n" : "Kill: PRONTO\n";
+        if (carimbado != 255) return "Carimbado: " + Nome(carimbado) + "\n";
+        return Rival == 255 ? "Carimbo: sem rixa\n" : "Carimbo: PRONTO\n";
     }
 
-    static void MatarSemSerImpostor(PlayerControl eu, Vector2 pos)
+    // Em vez de matar, ela carimba a rixa como SUS e vota nela
+    static void Carimbar(PlayerControl eu, Vector2 pos)
     {
-        if (impostora || !Plugin.MatarInocente.Value || !AmongUsClient.Instance.AmHost
-            || Time.time < proxMatarInocente) return;
-        // Justiceira: ganha com os inocentes, mas tem kill proprio (so na rixa)
-        if (Rival == 255) return;
+        if (!CarimboPronto(eu)) return;
         var p = Vivo(Rival);
-        if (p == null || p.inVent || Vector2.Distance(pos, p.GetTruePosition()) > 1.8f) return;
-        proxMatarInocente = Time.time + (ciano ? Recarga() * 0.6f : Recarga());
-        Vontade = "Vou Te Matar " + p.Data.PlayerName;
-        eu.RpcMurderPlayer(p, true);
-        meusMortos.Add(p.PlayerId);
-        acao = Acao.Passear;
+        if (p.inVent || Vector2.Distance(pos, p.GetTruePosition()) > 1.2f) return;
+        carimbado = Rival;
+        proxCarimbo = Time.time + 20;
+        Vontade = "CARIMBEI " + p.Data.PlayerName + " COMO SUS";
+        acao = Acao.Dancar;
+        pontoA = pos;
         task = null;
-        destino = pos + Random.insideUnitCircle.normalized * 10f;
-        fimVontade = Time.time + 5;
+        fimVontade = Time.time + 4;
     }
 
     static readonly HashSet<byte> barulhentos = new();
@@ -518,7 +554,8 @@ static class Cerebro
             fimVontade = Time.time + 30;
             Vontade = barulho ? "OUVI UM BARULHENTO" : "aquilo e um corpo??";
         }
-        MatarSemSerImpostor(eu, pos);
+        Carimbar(eu, pos);
+        Possessao.Atualizar(eu, Rival == 255 ? null : Vivo(Rival));
         if (!Plugin.Matar.Value || eu.Data.Role == null || !eu.Data.Role.IsImpostor || eu.killTimer > 0 || Time.time < proxMatar) return;
         foreach (var p in PlayerControl.AllPlayerControls)
         {
@@ -595,7 +632,8 @@ static class Cerebro
             Vontade = "pensando no voto";
             // Aviso pra rixa no chat da reuniao
             if (!eu.Data.IsDead && Rival != 255 && Vivo(Rival) != null && (ciano || Raiva >= 60))
-                eu.RpcSendChat("Vou Te Matar " + Nome(Rival));
+                eu.RpcSendChat(carimbado == Rival ? "Carimbei " + Nome(Rival) + " como SUS"
+                    : "Vou Te Matar " + Nome(Rival));
         }
         if (votou || eu.Data.IsDead || Time.time < votarEm) return;
         votou = true;
@@ -613,6 +651,7 @@ static class Cerebro
 
         if (skips > pontos) voto = 253;
         else if (maisSus != 255) voto = maisSus;
+        else if (!impostora && carimbado != 255 && Vivo(carimbado) != null) voto = carimbado;
         else
         {
             // Ninguem falou nada: decide sozinha
