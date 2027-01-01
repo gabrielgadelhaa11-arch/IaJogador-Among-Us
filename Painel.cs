@@ -28,7 +28,7 @@ static class Painel
         float x = -cam.orthographicSize * cam.aspect + 0.3f;
         texto.transform.localPosition = new Vector3(x, 1.3f, -20);
         if (!Cerebro.Ativa) { texto.text = "IA parada: " + Cerebro.Motivo; return; }
-        texto.text = $"<b>IA: {Cerebro.Humor()}</b>\n{Cerebro.Vontade}\n{Cerebro.EstadoKill()}" +
+        texto.text = $"<b>IA: {Cerebro.Humor()}</b>\n{Cerebro.Vontade}\n{Cerebro.EstadoCarimbo()}" +
                      $"Raiva {Barra(Cerebro.Raiva)}\nMedo {Barra(Cerebro.Medo)}\n" +
                      $"Tédio {Barra(Cerebro.Tedio)}\nCaos {Barra(Cerebro.Caos)}\n" +
                      $"Rixa: {Cerebro.Nome(Cerebro.Rival)}\nChat: {Cerebro.Resumo}";
