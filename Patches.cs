@@ -6,6 +6,7 @@ namespace IaJogadora;
 static class AndarPatch
 {
     static bool avisou;
+    static UnityEngine.Vector2 suave;
 
     // return false = o joystick nao roda enquanto a IA controla
     static bool Prefix(PlayerPhysics __instance)
@@ -14,7 +15,12 @@ static class AndarPatch
         if (!Cerebro.Ativa || !__instance.AmOwner) return true;
         var eu = PlayerControl.LocalPlayer;
         if (eu == null || eu.inVent || !eu.moveable) return true;
-        __instance.SetNormalizedVelocity(Cerebro.Direcao);
+        // Vira aos poucos e liga a animacao de andar
+        suave = Cerebro.Direcao == UnityEngine.Vector2.zero
+            ? UnityEngine.Vector2.zero
+            : UnityEngine.Vector2.MoveTowards(suave, Cerebro.Direcao, 6f * UnityEngine.Time.fixedDeltaTime);
+        __instance.SetNormalizedVelocity(suave);
+        __instance.HandleAnimation(eu.Data.IsDead);
         return false;
     }
 }
@@ -33,6 +39,7 @@ static class HudPatch
         {
             Cerebro.Atualizar();
             Painel.Atualizar(__instance);
+            Pensamento.Atualizar();
         }
         catch (System.Exception e)
         {

@@ -49,6 +49,7 @@ static class Cerebro
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
         corposVistos.Clear();
         Caminho.Esquecer();
+        Sabotagem.Nova();
     }
 
     public static string Nome(byte id)
@@ -115,6 +116,18 @@ static class Cerebro
 
         if (eu.inVent) { Duto(eu); return; }
         if (!eu.moveable) return;
+
+        // Sabotagem vem antes de qualquer vontade
+        var sabotagem = Sabotagem.Atual(eu);
+        if (sabotagem != null && !impostora && !eu.Data.IsDead)
+        {
+            task = null;
+            fimVontade = 0;
+            Sabotagem.Resolver(eu, sabotagem);
+            Atacar(eu, eu.GetTruePosition()); // continua achando corpos
+            return;
+        }
+        if (sabotagem == null && impostora && !eu.Data.IsDead) Sabotagem.Causar();
 
         if (Time.time > fimVontade) Escolher(eu);
         Agir(eu);
@@ -318,10 +331,10 @@ static class Cerebro
         if (corpos != null) proxCorpo = Time.time + 0.3f;
         if (corpos != null) foreach (var corpo in corpos)
         {
-            if (Vector2.Distance(pos, corpo.TruePosition) > 1.5f) continue;
+            if (Vector2.Distance(pos, corpo.TruePosition) > (impostora ? 1.5f : 3f)) continue;
             if (!corposVistos.Add(corpo.ParentId)) continue;
             Medo = impostora ? 40 : 90;
-            if (R(0, 1) < (impostora ? 0.15f : 0.85f))
+            if (R(0, 1) < (impostora ? 0.15f : 1.1f))
             {
                 Vontade = impostora ? "vou me auto reportar" : "ACHEI UM CORPO";
                 eu.CmdReportDeadBody(GameData.Instance.GetPlayerById(corpo.ParentId));
