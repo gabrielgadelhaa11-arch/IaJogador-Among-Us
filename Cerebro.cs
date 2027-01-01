@@ -43,7 +43,7 @@ static class Cerebro
     {
         nasceu = true;
         coragem = R(0, 1); maldade = R(0, 1); hiperativa = R(0, 1);
-        Raiva = R(0, 40); Medo = R(0, 40); Tedio = R(0, 25); Caos = R(10, 90);
+        NovaEmocao();
         Rancor.Clear(); Rival = 255; Resumo = "nada ainda";
         fimVontade = 0; sairDuto = 0; proxBotao = 0; task = null;
         chamouReuniao = false; jaTeveReuniao = false; emReuniao = false;
@@ -57,17 +57,27 @@ static class Cerebro
         return d != null ? d.PlayerName : "ninguem";
     }
 
-    public static string Humor() => Sentimento() + (impostora ? " (impostora)" : " (inocente)");
-
-    static string Sentimento()
+    // nome, raiva, medo, tedio, caos
+    static readonly (string nome, int raiva, int medo, int tedio, int caos)[] Emocoes =
     {
-        float max = Mathf.Max(Raiva, Mathf.Max(Medo, Mathf.Max(Tedio, Caos)));
-        if (max < 35) return "de boa";
-        if (max == Raiva) return "COM RAIVA";
-        if (max == Medo) return "com medo";
-        if (max == Tedio) return "entediada";
-        return "surtada";
+        ("de boa", 5, 5, 20, 20), ("COM RAIVA", 85, 10, 5, 45), ("com medo", 10, 85, 0, 30),
+        ("surtada", 40, 20, 10, 95), ("paranoica", 45, 75, 0, 50), ("feliz", 0, 0, 5, 40),
+        ("carente", 5, 40, 30, 15), ("vingativa", 75, 0, 10, 35), ("preguicosa", 5, 5, 60, 5),
+        ("curiosa", 10, 15, 25, 55)
+    };
+    static int emocao = -1;
+
+    static void NovaEmocao()
+    {
+        int n = Random.Range(0, Emocoes.Length);
+        if (n == emocao) n = (n + 1) % Emocoes.Length;
+        emocao = n;
+        var e = Emocoes[n];
+        Raiva = e.raiva; Medo = e.medo; Tedio = e.tedio; Caos = e.caos;
     }
+
+    public static string Humor() =>
+        (emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (inocente)");
 
     public static void Atualizar()
     {
@@ -98,15 +108,10 @@ static class Cerebro
             chamouReuniao = false; jaTeveReuniao = true;
             corposVistos.Clear();
             fimVontade = 0;
+            NovaEmocao();
         }
         emReuniao = false;
         if (ExileController.Instance != null) return;
-
-        float dt = Time.deltaTime;
-        Raiva = Mathf.Clamp(Raiva - dt * 0.5f, 0, 100);
-        Medo = Mathf.Clamp(Medo - dt, 0, 100);
-        Tedio = Mathf.Clamp(Tedio + dt * 0.3f, 0, 60);
-        Caos = Mathf.Clamp(Caos + R(-30f, 30f) * dt, 0, 100);
 
         if (eu.inVent) { Duto(eu); return; }
         if (!eu.moveable) return;
@@ -130,32 +135,89 @@ static class Cerebro
         return lista.Count == 0 ? (byte)255 : lista[Random.Range(0, lista.Count)];
     }
 
+    enum Acao
+    {
+        Passear, Seguir, Fugir, Encarar, Task, Rodear, Dancar, Tremer, Circulos, IrNoBotao,
+        Imitar, Vigiar, VisitarDuto, Stalkear, Espiar, Patrulhar, Enturmar, Isolar, Bloquear,
+        Visitar, Cacar
+    }
+    static Acao acao;
+    static Vector2 pontoA, pontoB;
+    static float proxCorpo;
+
+    static Vector2 DutoAleatorio()
+    {
+        var dutos = ShipStatus.Instance.AllVents;
+        return dutos[Random.Range(0, dutos.Length)].transform.position;
+    }
+
+    static Acao Sorteio()
+    {
+        // Cada emocao gosta mais de certas acoes (60% das vezes)
+        Acao[] favoritas = Emocoes[emocao].nome switch
+        {
+            "COM RAIVA" => new[] { Acao.Stalkear, Acao.Bloquear, Acao.Rodear, Acao.Encarar },
+            "com medo" => new[] { Acao.Fugir, Acao.Isolar, Acao.Tremer, Acao.Enturmar },
+            "surtada" => new[] { Acao.Circulos, Acao.Dancar, Acao.Rodear, Acao.IrNoBotao },
+            "paranoica" => new[] { Acao.Espiar, Acao.Vigiar, Acao.Fugir, Acao.VisitarDuto },
+            "feliz" => new[] { Acao.Dancar, Acao.Imitar, Acao.Seguir, Acao.Visitar },
+            "carente" => new[] { Acao.Seguir, Acao.Enturmar, Acao.Imitar, Acao.Rodear },
+            "vingativa" => new[] { Acao.Stalkear, Acao.Espiar, Acao.Bloquear, Acao.Seguir },
+            "preguicosa" => new[] { Acao.Encarar, Acao.Vigiar, Acao.Task, Acao.IrNoBotao },
+            "curiosa" => new[] { Acao.Patrulhar, Acao.VisitarDuto, Acao.Visitar, Acao.Espiar },
+            _ => new[] { Acao.Task, Acao.Passear, Acao.Patrulhar, Acao.Visitar }
+        };
+        if (impostora && Random.value < 0.35f) return Acao.Cacar;
+        if (!impostora && Random.value < 0.25f) return Acao.Task;
+        if (Random.value < 0.6f) return favoritas[Random.Range(0, favoritas.Length)];
+        return (Acao)Random.Range(0, (int)Acao.Cacar);
+    }
+
     static void Escolher(PlayerControl eu)
     {
-        fimVontade = Time.time + R(3, 14) * (1.3f - hiperativa);
+        fimVontade = Time.time + R(5, 12) * (1.3f - hiperativa);
         task = null;
         Caminho.Limpar();
-        Tedio = Mathf.Max(0, Tedio - 8);
         alvo = Sortear(eu);
         if (Rival != 255 && Vivo(Rival) != null && R(0, 100) < Raiva) alvo = Rival;
+        Vector2 pos = eu.GetTruePosition();
 
-        int sorte = Random.Range(0, 100);
         if (Plugin.Botao.Value && jaTeveReuniao && !eu.Data.IsDead && eu.RemainingEmergencies > 0
             && Time.time > proxBotao && R(0, 100) < Caos / 12f)
         {
             proxBotao = Time.time + 60;
             Vontade = "apertei o botao pq sim";
             eu.CmdReportDeadBody(null);
+            return;
         }
-        else if (Plugin.Dutar.Value && !eu.Data.IsDead && sorte < (impostora ? 22 : 6)) Entrar(eu);
-        else if (sorte < (impostora ? 55 : 30)) Vontade = (impostora ? "cacando " : "seguindo ") + Nome(alvo);
-        else if (!impostora && sorte < 45) { Vontade = "fugindo de " + Nome(alvo); Medo += 25 * (1 - coragem); }
-        else if (!impostora && sorte < 52) Vontade = "encarando o nada";
-        else if (sorte < 75) ProcurarTask(eu);
-        else
+        if (Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 18 : 5)) { Entrar(eu); return; }
+
+        acao = Sorteio();
+        string nome = Nome(alvo);
+        destino = pos + Random.insideUnitCircle * 6f;
+        switch (acao)
         {
-            Vontade = "passeando";
-            destino = (Vector2)eu.transform.position + Random.insideUnitCircle * 8f;
+            case Acao.Seguir: Vontade = "seguindo " + nome; break;
+            case Acao.Cacar: Vontade = "cacando " + nome; break;
+            case Acao.Fugir: Vontade = "fugindo de " + nome; break;
+            case Acao.Encarar: Vontade = "encarando o nada"; break;
+            case Acao.Task: ProcurarTask(eu); break;
+            case Acao.Rodear: Vontade = "rodando em volta de " + nome; break;
+            case Acao.Dancar: Vontade = "dancando"; pontoA = pos; break;
+            case Acao.Tremer: Vontade = "tremendo"; break;
+            case Acao.Circulos: Vontade = "correndo em circulos"; pontoA = pos; break;
+            case Acao.IrNoBotao: Vontade = "indo olhar o botao"; destino = ShipStatus.Instance.MeetingSpawnCenter; break;
+            case Acao.Imitar: Vontade = "imitando " + nome; break;
+            case Acao.Vigiar: Vontade = "vigiando um duto"; destino = DutoAleatorio() + Vector2.down * 1.2f; break;
+            case Acao.VisitarDuto: Vontade = "cheirando um duto"; destino = DutoAleatorio(); break;
+            case Acao.Stalkear: Vontade = "grudada em " + nome; break;
+            case Acao.Espiar: Vontade = "espiando " + nome; break;
+            case Acao.Patrulhar: Vontade = "patrulhando"; pontoA = DutoAleatorio(); pontoB = DutoAleatorio(); destino = pontoA; break;
+            case Acao.Enturmar: Vontade = "indo pro bonde"; break;
+            case Acao.Isolar: Vontade = "querendo ficar sozinha"; destino = DutoAleatorio(); break;
+            case Acao.Bloquear: Vontade = "fechando o caminho de " + nome; break;
+            case Acao.Visitar: Vontade = "indo falar oi pra " + nome; break;
+            default: Vontade = "passeando"; destino = pos + Random.insideUnitCircle * 10f; break;
         }
     }
 
@@ -168,7 +230,7 @@ static class Cerebro
             if (t != null && !t.IsComplete && t.TryCast<NormalPlayerTask>() != null
                 && t.Locations != null && t.Locations.Count > 0) lista.Add(t);
         }
-        if (lista.Count == 0) { Vontade = "passeando"; destino = Random.insideUnitCircle * 10f; return; }
+        if (lista.Count == 0) { acao = Acao.Passear; Vontade = "passeando"; return; }
         task = lista[Random.Range(0, lista.Count)];
         destino = task.Locations[0];
         proxTask = 0;
@@ -180,26 +242,59 @@ static class Cerebro
     {
         Vector2 pos = eu.GetTruePosition();
         var p = Vivo(alvo);
-        if ((Vontade.StartsWith("seguindo") || Vontade.StartsWith("cacando")) && p != null) destino = p.transform.position;
-        if (Vontade.StartsWith("fugindo") && p != null) destino = pos + (pos - (Vector2)p.transform.position);
+        Vector2 outro = p != null ? p.GetTruePosition() : pos;
+        bool direto = false; // movimento curto, sem calcular caminho
+        float perto = 0.5f;
+
+        switch (acao)
+        {
+            case Acao.Seguir: destino = outro; perto = 0.9f; break;
+            case Acao.Cacar: destino = outro; break;
+            case Acao.Stalkear: destino = outro; perto = 0.4f; break;
+            case Acao.Espiar: destino = outro; perto = 2.8f; break;
+            case Acao.Visitar: destino = outro; perto = 1f; break;
+            case Acao.Fugir: if (p != null) destino = pos + (pos - outro).normalized * 3f; break;
+            case Acao.Rodear:
+                destino = outro + new Vector2(Mathf.Cos(Time.time * 3), Mathf.Sin(Time.time * 3));
+                direto = Vector2.Distance(pos, outro) < 2f; perto = 0.1f; break;
+            case Acao.Imitar:
+                if (p != null && Vector2.Distance(pos, outro) < 3f) { destino = pos + p.MyPhysics.body.velocity; direto = true; perto = 0.2f; }
+                else destino = outro;
+                break;
+            case Acao.Bloquear:
+                destino = p != null ? outro + p.MyPhysics.body.velocity.normalized : pos; perto = 0.2f; break;
+            case Acao.Dancar:
+                destino = pontoA + Vector2.right * (Mathf.Sin(Time.time * 8) > 0 ? 0.6f : -0.6f); direto = true; perto = 0.1f; break;
+            case Acao.Tremer:
+                destino = pos + Random.insideUnitCircle; direto = true; break;
+            case Acao.Circulos:
+                destino = pontoA + new Vector2(Mathf.Cos(Time.time * 4), Mathf.Sin(Time.time * 4)); direto = true; perto = 0.1f; break;
+            case Acao.Patrulhar:
+                if (Vector2.Distance(pos, destino) < 1f) destino = destino == pontoA ? pontoB : pontoA;
+                break;
+            case Acao.Enturmar:
+                Vector2 soma = Vector2.zero; int n = 0;
+                foreach (var q in PlayerControl.AllPlayerControls)
+                    if (q != eu && q.Data != null && !q.Data.IsDead) { soma += q.GetTruePosition(); n++; }
+                if (n > 0) destino = soma / n;
+                perto = 1f; break;
+        }
+        if (task != null) destino = task.Locations[0];
 
         Vector2 falta = destino - pos;
-        bool parada = Vontade.StartsWith("encarando") || falta.magnitude < 0.6f;
+        bool parada = acao == Acao.Encarar || falta.magnitude < perto;
 
-        // Travou (porta fechada, quina): recalcula o caminho
+        // Travou: marca como parede e procura outro caminho
         if (Time.time > checarParede)
         {
-            checarParede = Time.time + 1.5f;
-            if (!parada && Vector2.Distance(pos, ultimaPos) < 0.3f)
-            {
-                Caminho.Esquecer();
-                if (task == null) destino = pos + Random.insideUnitCircle.normalized * 4f;
-            }
+            checarParede = Time.time + 1f;
+            if (!parada && !direto && !eu.Data.IsDead && Vector2.Distance(pos, ultimaPos) < 0.2f)
+                Caminho.Bloquear(pos + Direcao * 0.35f);
             ultimaPos = pos;
         }
         // Fantasma atravessa tudo, entao vai reto
         Direcao = parada ? Vector2.zero
-            : eu.Data.IsDead ? falta.normalized
+            : direto || eu.Data.IsDead ? falta.normalized
             : Caminho.Direcao(pos, destino);
 
         if (task != null && Vector2.Distance(pos, task.Locations[0]) < 1.1f)
@@ -209,7 +304,7 @@ static class Cerebro
             else if (Time.time > proxTask)
             {
                 if (!impostora) eu.RpcCompleteTask(task.Id);
-                Tedio = 0; task = null; fimVontade = 0;
+                task = null; fimVontade = 0;
             }
         }
 
@@ -219,7 +314,9 @@ static class Cerebro
     static void Atacar(PlayerControl eu, Vector2 pos)
     {
         // Corpo perto: inocente quase sempre reporta, impostora quase sempre foge
-        foreach (var corpo in Object.FindObjectsOfType<DeadBody>())
+        var corpos = Time.time > proxCorpo ? Object.FindObjectsOfType<DeadBody>() : null;
+        if (corpos != null) proxCorpo = Time.time + 0.3f;
+        if (corpos != null) foreach (var corpo in corpos)
         {
             if (Vector2.Distance(pos, corpo.TruePosition) > 1.5f) continue;
             if (!corposVistos.Add(corpo.ParentId)) continue;
@@ -231,6 +328,7 @@ static class Cerebro
                 return;
             }
             Vontade = "nao vi nada...";
+            acao = Acao.Passear;
             destino = pos + Random.insideUnitCircle.normalized * 8f;
             task = null; fimVontade = Time.time + 6;
         }
@@ -244,6 +342,7 @@ static class Cerebro
                 Vontade = "PEGUEI " + p.Data.PlayerName;
                 eu.CmdCheckMurder(p);
                 // foge depois de matar
+                acao = Acao.Passear;
                 task = null; fimVontade = Time.time + 5;
                 alvo = p.PlayerId;
                 destino = pos + Random.insideUnitCircle.normalized * 10f;
