@@ -24,6 +24,9 @@ static class Painel
             texto.rectTransform.sizeDelta = new Vector2(4, 2);
         }
         texto.gameObject.SetActive(true);
+        // Vermelho = fobia, laranja = raiva normal
+        texto.color = Cerebro.Fobia != null ? new Color(1f, 0.2f, 0.2f)
+            : Cerebro.Raiva >= 60 ? new Color(1f, 0.65f, 0.2f) : Color.white;
         var cam = Camera.main;
         float x = -cam.orthographicSize * cam.aspect + 0.3f;
         texto.transform.localPosition = new Vector3(x, 1.3f, -20);

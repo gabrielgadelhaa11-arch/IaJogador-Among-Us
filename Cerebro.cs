@@ -31,7 +31,6 @@ static class Cerebro
 
     public static void ComecouReuniao()
     {
-        Assombracao.Cancelar();
         chamouReuniao = true;
         viuTela = false;
         sus.Clear();
@@ -45,7 +44,7 @@ static class Cerebro
     {
         nasceu = true;
         coragem = R(0, 1); maldade = R(0, 1); hiperativa = R(0, 1);
-        ciano = false; Rival = 255;
+        fobia = null; Rival = 255;
         liberada = false; viuIntro = false; nasceuEm = Time.time;
         NovaEmocao();
         Rancor.Clear(); Resumo = "nada ainda";
@@ -60,7 +59,6 @@ static class Cerebro
         Memoria.Limpar();
         Caminho.Esquecer();
         Sabotagem.Nova();
-        Assombracao.Nova();
         proxCarimbo = Time.time + 30;
     }
 
@@ -79,7 +77,9 @@ static class Cerebro
         ("curiosa", 10, 15, 25, 55)
     };
     static int emocao = -1;
-    static bool ciano; // momento cianofobico
+    // Fobia: null = raiva normal. Senao "ciano", "banana" ou "coral"
+    static string fobia;
+    static bool ciano => fobia != null;
     static bool liberada, viuIntro;
     static float nasceuEm, proxMatar;
 
@@ -88,23 +88,38 @@ static class Cerebro
         GameOptionsManager.Instance.CurrentGameOptions.GetFloat(FloatOptionNames.KillCooldown);
     static float proxCarimbo;
 
-    static bool EhCiano(PlayerControl p) => p != null && p.Data.DefaultOutfit.ColorId == 10;
+    static string FobiaDe(PlayerControl p) => p == null ? null : p.Data.DefaultOutfit.ColorId switch
+    {
+        10 => "ciano",
+        14 => "banana",
+        17 => "coral",
+        _ => null
+    };
 
-    // So liga se ela ja estiver com raiva de um ciano; dura ate ele morrer
+    static float surtoAte;
+    public static string Fobia => Ativa ? fobia : null;
+    // Na fobia ela corre mais
+    public static float Pressa => fobia != null ? 1.25f : 1f;
+
+    // So liga se ela ja estiver com raiva dessa cor; dura ate a pessoa morrer
     static void ConferirCiano()
     {
         var rival = Rival == 255 ? null : Vivo(Rival);
-        if (ciano)
+        var cor = FobiaDe(rival);
+        if (fobia != null)
         {
-            if (!EhCiano(rival)) { ciano = false; Vontade = "paz... sem ciano"; }
+            if (cor != fobia) { Vontade = "paz... sem " + fobia; fobia = null; }
             else Raiva = 100;
             return;
         }
-        if (!EhCiano(rival) || Raiva < 35) return;
-        ciano = true;
+        if (cor == null || Raiva < 35) return;
+        fobia = cor;
+        surtoAte = Time.time + 2; // trava e treme antes de partir pra cima
+        Grito = cor.ToUpperInvariant() + "...";
+        GritoAte = surtoAte;
         Raiva = 100;
         fimVontade = 0;
-        Vontade = "CIANO.";
+        Vontade = cor.ToUpperInvariant() + ".";
     }
 
     static void NovaEmocao()
@@ -120,7 +135,7 @@ static class Cerebro
     }
 
     public static string Humor() =>
-        (ciano ? "CIANOFOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (inocente)");
+        (ciano ? fobia.ToUpperInvariant() + "FOBIA" : emocao < 0 ? "de boa" : Emocoes[emocao].nome) + (impostora ? " (impostora)" : " (inocente)");
 
     public static void Atualizar()
     {
@@ -150,6 +165,7 @@ static class Cerebro
             if (Object.FindObjectOfType<IntroCutscene>() != null) { viuIntro = true; return; }
             if (!viuIntro && Time.time < nasceuEm + 12) return;
             liberada = true;
+            if (Lobby.Rival != 255) Raiva = Mathf.Max(Raiva, 60);
             proxMatar = Time.time + Mathf.Min(10f, Recarga());
         }
 
@@ -172,14 +188,12 @@ static class Cerebro
         emReuniao = false;
         if (ExileController.Instance != null) { proxMatar = Time.time + Recarga(); return; }
 
-        // Vem antes de tudo: disfarcada ela nao sai andando
-        if (Assombracao.Atualizar(eu)) return;
         if (eu.inVent) { Duto(eu); return; }
         if (!eu.moveable) return;
 
         // Sabotagem vem antes de qualquer vontade
         var sabotagem = Sabotagem.Atual(eu);
-        if (sabotagem != null && !impostora && !eu.Data.IsDead)
+        if (sabotagem != null && !impostora && !eu.Data.IsDead && !ciano)
         {
             task = null;
             fimVontade = 0;
@@ -193,7 +207,7 @@ static class Cerebro
         bool dentroDaParede = !eu.Data.IsDead && eu.Collider != null && !eu.Collider.enabled
                               && !Caminho.PontoLivre(eu.GetTruePosition());
         if (dentroDaParede) { acao = Acao.Atravessar; fimVontade = Mathf.Max(fimVontade, Time.time + 0.5f); }
-        if (!jaTeveReuniao) Rival = 255; // rixa so depois da primeira reuniao
+        if (!jaTeveReuniao) Rival = Lobby.Rival; // antes da reuniao, so a rixa do lobby
         ConferirCiano();
         Memoria.Anotar(eu);
         if (!eu.Data.IsDead) Observar(eu);
@@ -273,7 +287,7 @@ static class Cerebro
         if (Rival != 255 && Vivo(Rival) != null && (ciano || R(0, 100) < Raiva)) alvo = Rival;
         Vector2 pos = eu.GetTruePosition();
 
-        if (Plugin.Botao.Value && jaTeveReuniao && !eu.Data.IsDead && eu.RemainingEmergencies > 0
+        if (!ciano && Plugin.Botao.Value && jaTeveReuniao && !eu.Data.IsDead && eu.RemainingEmergencies > 0
             && Time.time > proxBotao && R(0, 100) < Caos / 12f)
         {
             var botao = AcharBotao();
@@ -287,7 +301,7 @@ static class Cerebro
                 return;
             }
         }
-        if (Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 18 : 5))
+        if (!ciano && Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 18 : 5))
         {
             // Anda ate o duto mais perto antes de entrar
             var duto = DutoPerto(pos);
@@ -425,6 +439,14 @@ static class Cerebro
             }
         }
 
+        // Na fobia ela treme de raiva perto da pessoa (na raiva normal nao)
+        var odiado = ciano ? Vivo(Rival) : null;
+        if (odiado != null && Vector2.Distance(pos, odiado.GetTruePosition()) < 1.5f && Time.time % 2f < 0.7f)
+            Direcao = Time.time % 0.16f < 0.08f ? Vector2.left : Vector2.right;
+
+        if (ciano && Time.time < surtoAte)
+            Direcao = Time.time % 0.12f < 0.06f ? Vector2.left : Vector2.right;
+
         if (acao == Acao.IrDutar && Vector2.Distance(pos, destino) < 0.9f) { Entrar(eu); return; }
         if (acao == Acao.ApertarBotao && Vector2.Distance(pos, destino) < 1.3f)
         {
@@ -556,13 +578,12 @@ static class Cerebro
             Vontade = barulho ? "OUVI UM BARULHENTO" : "aquilo e um corpo??";
         }
         Carimbar(eu, pos);
-        Possessao.Atualizar(eu, Rival == 255 ? null : Vivo(Rival));
         if (!Plugin.Matar.Value || eu.Data.Role == null || !eu.Data.Role.IsImpostor || eu.killTimer > 0 || Time.time < proxMatar) return;
         foreach (var p in PlayerControl.AllPlayerControls)
         {
             if (p == eu || p.Data == null || p.Data.IsDead || p.inVent || p.Data.Role == null || p.Data.Role.IsImpostor) continue;
             if (Vector2.Distance(pos, p.transform.position) > 1.2f) continue;
-            if (R(0, 1) < 0.02f + maldade * 0.04f + (p.PlayerId == Rival ? 0.1f : 0))
+            if (R(0, 1) < 0.02f + maldade * 0.04f + (p.PlayerId == Rival ? (ciano ? 0.3f : 0.1f) : 0))
             {
                 Vontade = "PEGUEI " + p.Data.PlayerName;
                 proxMatar = Time.time + Recarga();
@@ -633,7 +654,8 @@ static class Cerebro
             Vontade = "pensando no voto";
             // Aviso pra rixa no chat da reuniao
             if (!eu.Data.IsDead && Rival != 255 && Vivo(Rival) != null && (ciano || Raiva >= 60))
-                eu.RpcSendChat(carimbado == Rival ? "Carimbei " + Nome(Rival) + " como SUS"
+                eu.RpcSendChat(ciano ? fobia.ToUpperInvariant() + " NAO. VOTEM NO " + Nome(Rival).ToUpperInvariant()
+                    : carimbado == Rival ? "Carimbei " + Nome(Rival) + " como SUS"
                     : "Vou Te Matar " + Nome(Rival));
         }
         if (votou || eu.Data.IsDead || Time.time < votarEm) return;

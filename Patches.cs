@@ -12,6 +12,13 @@ static class AndarPatch
     static bool Prefix(PlayerPhysics __instance)
     {
         if (!avisou) { avisou = true; Cerebro.Log.LogInfo("Gancho de andar rodando"); }
+        // Afastamento no lobby, quando cisma com quem entrou
+        if (__instance.AmOwner && Lobby.Fugindo)
+        {
+            __instance.SetNormalizedVelocity(Lobby.Direcao);
+            __instance.HandleAnimation(false);
+            return false;
+        }
         if (!Cerebro.Ativa || !__instance.AmOwner) return true;
         var eu = PlayerControl.LocalPlayer;
         if (eu == null || eu.inVent || !eu.moveable) return true;
@@ -19,7 +26,7 @@ static class AndarPatch
         suave = Cerebro.Direcao == UnityEngine.Vector2.zero
             ? UnityEngine.Vector2.zero
             : UnityEngine.Vector2.MoveTowards(suave, Cerebro.Direcao, 6f * UnityEngine.Time.fixedDeltaTime);
-        __instance.SetNormalizedVelocity(suave);
+        __instance.SetNormalizedVelocity(suave * Cerebro.Pressa);
         __instance.HandleAnimation(eu.Data.IsDead);
         return false;
     }
@@ -40,6 +47,7 @@ static class HudPatch
             Cerebro.Atualizar();
             Painel.Atualizar(__instance);
             Pensamento.Atualizar();
+            Lobby.Atualizar();
         }
         catch (System.Exception e)
         {
