@@ -42,9 +42,12 @@ static class Sabotagem
             if (Vector2.Distance(pos, locais[i]) < Vector2.Distance(pos, locais[perto])) perto = i;
 
         Cerebro.Vontade = "SABOTAGEM! vou consertar";
-        if (Vector2.Distance(pos, locais[perto]) > 1.2f)
+        Vector2 painel = locais[perto];
+        Vector2 frente = painel + Vector2.down * 0.6f;
+        if (!Caminho.PontoLivre(frente)) frente = painel;
+        if (Vector2.Distance(pos, frente) > 0.9f || pos.y > painel.y + 0.2f)
         {
-            Cerebro.Direcao = Caminho.Direcao(pos, locais[perto]);
+            Cerebro.Direcao = Caminho.Direcao(pos, frente);
             mexerEm = Time.time + 1.5f;
             return;
         }
