@@ -26,29 +26,6 @@ static class Lobby
         "falsificado. FALSIFICADO", "banana e amarelo de feira"
     };
 
-    // Aviso pra quem entra (o chat aceita ate 100 letras por mensagem)
-    static readonly string[] Aviso =
-    {
-        "Chavinho Com Mods: Among Us Mas IA Controla o Chavinho",
-        "A IA anda, vota, aperta o botao, reporta e duta mesmo SEM ser Engenheiro.",
-        "Ela mata se for impostora e as vezes atravessa parede. Chavinho so controla o chat!"
-    };
-    static int proximaLinha = -1;
-    static float mandarEm;
-    static bool chegouMais;
-
-    static void Avisar(PlayerControl eu)
-    {
-        if (proximaLinha < 0 || Time.time < mandarEm) return;
-        eu.RpcSendChat(Aviso[proximaLinha++]);
-        mandarEm = Time.time + 3.5f;
-        if (proximaLinha < Aviso.Length) return;
-        // Entrou alguem no meio do aviso: manda de novo pra essa pessoa
-        proximaLinha = chegouMais ? 0 : -1;
-        chegouMais = false;
-        mandarEm = Time.time + 6f;
-    }
-
     public static void Atualizar()
     {
         var eu = PlayerControl.LocalPlayer;
@@ -68,8 +45,6 @@ static class Lobby
             Banana = false;
             entrou.Clear();
             avaliados.Clear();
-            proximaLinha = -1;
-            chegouMais = false;
         }
 
         var presentes = new HashSet<byte>();
@@ -85,11 +60,6 @@ static class Lobby
             int cor = p.Data.DefaultOutfit.ColorId; // 10 ciano, 14 banana, 17 coral
             bool primeira = avaliados.Add(id);
             if (primeira) Aviso.Entrou(p);
-            if (primeira)
-            {
-                if (proximaLinha < 0) { proximaLinha = 0; mandarEm = Time.time + 3f; }
-                else if (proximaLinha > 0) chegouMais = true;
-            }
             // Banana passa na frente de tudo, sempre (ate trocando de cor depois)
             if (cor == 14 && !Banana)
             {
@@ -118,7 +88,6 @@ static class Lobby
                 if (Rival == id) { Rival = 255; Banana = false; }
             }
 
-        Avisar(eu);
         Aviso.Atualizar(eu);
         if (Fugindo) Vigiar(eu);
         if (bolha != null) bolha.gameObject.SetActive(Time.time < falaAte);
