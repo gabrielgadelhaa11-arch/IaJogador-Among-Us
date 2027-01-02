@@ -112,7 +112,7 @@ static class Cerebro
             else Raiva = 100;
             return;
         }
-        if (cor == null || Raiva < 35) return;
+        if (cor == null || (cor != "banana" && Raiva < 35)) return;
         fobia = cor;
         surtoAte = Time.time + 2; // trava e treme antes de partir pra cima
         Grito = cor.ToUpperInvariant() + "...";
@@ -301,7 +301,7 @@ static class Cerebro
                 return;
             }
         }
-        if (!ciano && Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 18 : 5))
+        if (!ciano && Plugin.Dutar.Value && !eu.Data.IsDead && Random.Range(0, 100) < (impostora ? 7 : 2))
         {
             // Anda ate o duto mais perto antes de entrar
             var duto = DutoPerto(pos);
@@ -583,7 +583,7 @@ static class Cerebro
         {
             if (p == eu || p.Data == null || p.Data.IsDead || p.inVent || p.Data.Role == null || p.Data.Role.IsImpostor) continue;
             if (Vector2.Distance(pos, p.transform.position) > 1.2f) continue;
-            if (R(0, 1) < 0.02f + maldade * 0.04f + (p.PlayerId == Rival ? (ciano ? 0.3f : 0.1f) : 0))
+            if (R(0, 1) < 0.02f + maldade * 0.04f + (p.PlayerId == Rival ? (fobia == "banana" ? 0.6f : ciano ? 0.3f : 0.1f) : 0))
             {
                 Vontade = "PEGUEI " + p.Data.PlayerName;
                 proxMatar = Time.time + Recarga();

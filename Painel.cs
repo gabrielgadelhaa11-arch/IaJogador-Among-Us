@@ -30,6 +30,14 @@ static class Painel
         var cam = Camera.main;
         float x = -cam.orthographicSize * cam.aspect + 0.3f;
         texto.transform.localPosition = new Vector3(x, 1.3f, -20);
+        // No lobby: desligada, ate um banana aparecer
+        if (LobbyBehaviour.Instance != null)
+        {
+            if (!Lobby.Banana) { texto.text = "IA desligada"; return; }
+            texto.color = new Color(1f, 0.2f, 0.2f);
+            texto.text = $"<b>IA: BANANAFOBIA</b>\nRixa: {Cerebro.Nome(Lobby.Rival)}\n{Lobby.FalasBanana[0]}";
+            return;
+        }
         if (!Cerebro.Ativa) { texto.text = "IA parada: " + Cerebro.Motivo; return; }
         texto.text = $"<b>IA: {Cerebro.Humor()}</b>\n{Cerebro.Vontade}\n{Cerebro.EstadoCarimbo()}" +
                      $"Raiva {Barra(Cerebro.Raiva)}\nMedo {Barra(Cerebro.Medo)}\n" +

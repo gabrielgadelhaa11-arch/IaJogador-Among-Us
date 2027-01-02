@@ -33,6 +33,7 @@ static class Pensamento
         string rival = Cerebro.Rival == 255 ? "alguem" : Cerebro.Nome(Cerebro.Rival);
         // Fobia tem falas proprias, em maiusculo
         var f = Cerebro.Fobia;
+        if (f == "banana") return Lobby.FalasBanana[Random.Range(0, Lobby.FalasBanana.Length)];
         if (f != null && Random.value < 0.5f)
         {
             string c = f.ToUpperInvariant();
