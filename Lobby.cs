@@ -59,7 +59,6 @@ static class Lobby
 
             int cor = p.Data.DefaultOutfit.ColorId; // 10 ciano, 14 banana, 17 coral
             bool primeira = avaliados.Add(id);
-            if (primeira) Aviso.Entrou(p);
             // Banana passa na frente de tudo, sempre (ate trocando de cor depois)
             if (cor == 14 && !Banana)
             {
@@ -88,7 +87,6 @@ static class Lobby
                 if (Rival == id) { Rival = 255; Banana = false; }
             }
 
-        Aviso.Atualizar(eu);
         if (Fugindo) Vigiar(eu);
         if (bolha != null) bolha.gameObject.SetActive(Time.time < falaAte);
     }
