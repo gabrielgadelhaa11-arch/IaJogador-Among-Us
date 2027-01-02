@@ -172,6 +172,8 @@ static class Cerebro
         emReuniao = false;
         if (ExileController.Instance != null) { proxMatar = Time.time + Recarga(); return; }
 
+        // Vem antes de tudo: disfarcada ela nao sai andando
+        if (Assombracao.Atualizar(eu)) return;
         if (eu.inVent) { Duto(eu); return; }
         if (!eu.moveable) return;
 
@@ -192,7 +194,6 @@ static class Cerebro
                               && !Caminho.PontoLivre(eu.GetTruePosition());
         if (dentroDaParede) { acao = Acao.Atravessar; fimVontade = Mathf.Max(fimVontade, Time.time + 0.5f); }
         if (!jaTeveReuniao) Rival = 255; // rixa so depois da primeira reuniao
-        if (Assombracao.Atualizar(eu)) return;
         ConferirCiano();
         Memoria.Anotar(eu);
         if (!eu.Data.IsDead) Observar(eu);
@@ -419,7 +420,7 @@ static class Cerebro
             if (proxTask == 0) { proxTask = Time.time + R(2, 6); fimVontade = proxTask + 2; }
             else if (Time.time > proxTask)
             {
-                if (!impostora) eu.RpcCompleteTask(task.Id);
+                if (!impostora) task.TryCast<NormalPlayerTask>()?.NextStep();
                 task = null; fimVontade = 0;
             }
         }
